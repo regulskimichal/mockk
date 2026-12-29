@@ -1803,6 +1803,8 @@ wallet.spend(money)
 verify { wallet.spend(Money(amount = 42)) }
 ```
 
+The same goes for the full value classes of Kotlin 2.5 (`-Xfull-value-classes`), which can have several properties. MockK compares, captures and returns their instances like those of a data class.
+
 If a test only depends on the value carried by a value class, construct the instance: mocking it hides what the test actually needs and breaks value-based `equals` expectations.
 
 #### Don't copy-paste stubbing and verification blocks

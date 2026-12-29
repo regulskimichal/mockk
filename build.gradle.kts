@@ -17,6 +17,10 @@ apiValidation {
         )
 }
 
+tasks.check {
+    dependsOn(gradle.includedBuild("full-value-class-tests").task(":check"))
+}
+
 dependencies {
     kover(projects.modules.mockk)
     kover(projects.modules.mockkAgent)

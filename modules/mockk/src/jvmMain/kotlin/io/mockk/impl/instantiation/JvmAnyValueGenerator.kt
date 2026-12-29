@@ -1,5 +1,6 @@
 package io.mockk.impl.instantiation
 
+import io.mockk.core.ValueClassSupport.isInlineClass
 import kotlin.reflect.KClass
 
 open class JvmAnyValueGenerator(
@@ -15,7 +16,7 @@ open class JvmAnyValueGenerator(
         // and maybeUnboxValueForMethodReturn then returns the instance rather than null because
         // unbox-impl() is non-null. This causes the recording state to treat it as a live mock,
         // triggering unnecessary child-mock creation that fails for value classes.
-        if (isNullable && runCatching { cls.isValue }.getOrDefault(false)) return null
+        if (isNullable && cls.isInlineClass) return null
 
         return when (cls) {
             Void.TYPE.kotlin -> voidInstance
