@@ -33,6 +33,11 @@ include(
     ":test-modules:logger-tests",
 )
 
+// A separate build, as it needs a newer Kotlin Gradle plugin than the one in buildSrc
+includeBuild("test-modules/full-value-class-tests")
+// Lets the build above depend on the modules of this one
+includeBuild(".")
+
 val androidSdkDetected: Boolean? by extra
 
 if (androidSdkDetected == true) {

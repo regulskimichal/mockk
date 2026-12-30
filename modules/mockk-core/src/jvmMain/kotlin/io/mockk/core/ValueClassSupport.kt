@@ -44,7 +44,7 @@ actual object ValueClassSupport {
     actual fun <T : Any> T.maybeUnboxValueForMethodReturn(method: Method): Any? {
         val resultType = this::class
         // Don't unbox if not a value class
-        if (!resultType.isValue_safe) return boxForSuspendReturn(method)
+        if (!resultType.isInlineClass) return boxForSuspendReturn(method)
 
         // Unbox Kotlin synthetic *unbox-impl methods
         if (method.name.endsWith("unbox-impl")) return this.boxedValue
@@ -120,7 +120,7 @@ actual object ValueClassSupport {
         if (method.parameterCount == 0 || !Continuation::class.java.isAssignableFrom(method.parameterTypes.last())) return this
         val returnType =
             suspendPrimitiveValueClassReturnCache.getOrPut(method) {
-                method.declaredReturnTypeOrNull()?.takeIf { it.isValue_safe && it.boxImplTakesPrimitive() } ?: Unit::class
+                method.declaredReturnTypeOrNull()?.takeIf { it.isInlineClass && it.boxImplTakesPrimitive() } ?: Unit::class
             }
         if (returnType == Unit::class) return this
         return boxAs(returnType) ?: this
@@ -136,7 +136,7 @@ actual object ValueClassSupport {
         if (type.isMarkedNullable) return true
         return when (val classifier = type.classifier) {
             is KTypeParameter -> classifier.upperBounds.all { it.isMarkedNullable }
-            is KClass<*> -> classifier.isValue_safe && classifier.canWrapNull()
+            is KClass<*> -> classifier.isInlineClass && classifier.canWrapNull()
             else -> false
         }
     }
@@ -300,7 +300,7 @@ actual object ValueClassSupport {
         }
 
         val declaredReturnType = method.declaredReturnTypeOrNull() ?: return erasedResult
-        if (!declaredReturnType.isValue_safe) return erasedResult
+        if (!declaredReturnType.isInlineClass) return erasedResult
         if (declaredReturnType.isInstance(erasedResult)) return erasedResult
         return erasedResult.boxAs(declaredReturnType)
     }
@@ -342,7 +342,7 @@ actual object ValueClassSupport {
         klass: KClass<*>,
         depth: Int = 10,
     ): Any? {
-        if (!klass.isValue_safe) return this
+        if (!klass.isInlineClass) return this
         if (depth <= 0) return this
         val boxMethod =
             klass.java.declaredMethods.firstOrNull {
@@ -369,7 +369,7 @@ actual object ValueClassSupport {
     actual val <T : Any> T.boxedValue: Any?
         @Suppress("UNCHECKED_CAST")
         get() =
-            if (!this::class.isValue_safe) {
+            if (!this::class.isInlineClass) {
                 this
             } else {
                 val klass = (this::class as KClass<T>)
@@ -388,7 +388,7 @@ actual object ValueClassSupport {
      */
     actual val KClass<*>.boxedClass: KClass<*>
         get() =
-            if (!this.isValue_safe) {
+            if (!this.isInlineClass) {
                 this
             } else {
                 this.boxedProperty.returnType.classifier.let { classifier ->
@@ -408,7 +408,7 @@ actual object ValueClassSupport {
      * @param maxDepth Maximum recursion depth (default 10)
      */
     fun KClass<*>.innermostBoxedClass(maxDepth: Int = 10): KClass<*> {
-        if (maxDepth <= 0 || !this.isValue_safe) {
+        if (maxDepth <= 0 || !this.isInlineClass) {
             return this
         }
         val boxed = this.boxedClass
@@ -426,7 +426,7 @@ actual object ValueClassSupport {
      */
     val KClass<*>.isBoxedWhenNullable: Boolean
         get() =
-            isValue_safe &&
+            isInlineClass &&
                 (innermostBoxedClass().java.isPrimitive || boxedProperty.returnType.isMarkedNullable)
 
     private val valueClassFieldCache = mutableMapOf<KClass<out Any>, KProperty1<out Any, *>>()
@@ -452,7 +452,7 @@ actual object ValueClassSupport {
      */
     private fun <T : Any> KClass<T>.resolveUnboxMethodOrNull(): Method? {
         // There's no such method for non-value classes
-        if (!this.isValue_safe) return null
+        if (!this.isInlineClass) return null
 
         return valueClassUnboxMethodCache.getOrPut(this) {
             try {
@@ -477,7 +477,7 @@ actual object ValueClassSupport {
      */
     private val <T : Any> KClass<T>.boxedProperty: KProperty1<T, *>
         get() =
-            if (!this.isValue_safe) {
+            if (!this.isInlineClass) {
                 throw UnsupportedOperationException("$this is not a value class")
             } else {
                 @Suppress("UNCHECKED_CAST")
@@ -488,9 +488,17 @@ actual object ValueClassSupport {
             }
 
     /**
-     * Returns `true` if calling [KClass.isValue] is safe.
+     * Returns `true` for a value class that the compiler represents by its only property. It is annotated
+     * with `@JvmInline`, which Kotlin 1.4.30 and later also add to the older `inline class`.
      *
-     * (In some instances [KClass.isValue] can throw an exception.)
+     * [KClass.isValue] is also `true` for the full value classes of Kotlin 2.5 (issue #1788). They can
+     * have any number of properties and are regular classes on the JVM, so they must never be unboxed.
+     */
+    val KClass<*>.isInlineClass: Boolean
+        get() = isValue_safe && java.isAnnotationPresent(JvmInline::class.java)
+
+    /**
+     * [KClass.isValue], or `false` in the instances where it throws an exception.
      */
     private val <T : Any> KClass<T>.isValue_safe: Boolean
         get() =

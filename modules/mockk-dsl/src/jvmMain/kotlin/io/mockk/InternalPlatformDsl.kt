@@ -1,5 +1,6 @@
 package io.mockk
 
+import io.mockk.core.ValueClassSupport.isInlineClass
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.AccessibleObject
 import java.lang.reflect.Field
@@ -329,7 +330,7 @@ actual object InternalPlatformDsl {
         cls: KClass<*>,
         arg: Any,
     ): T {
-        return if (cls.isValue) {
+        return if (cls.isInlineClass) {
             if (cls.isInstance(arg)) return arg as T
 
             val constructor = cls.primaryConstructor!!.apply { isAccessible = true }
@@ -339,7 +340,7 @@ actual object InternalPlatformDsl {
                     ?.type
                     ?.classifier
                     .let { boxedClass ->
-                        if (boxedClass is KClass<*> && boxedClass.isValue && !boxedClass.isInstance(arg)) {
+                        if (boxedClass is KClass<*> && boxedClass.isInlineClass && !boxedClass.isInstance(arg)) {
                             boxCast<Any>(boxedClass, arg)
                         } else {
                             arg
@@ -353,7 +354,7 @@ actual object InternalPlatformDsl {
     }
 
     internal actual fun boxNullPayload(cls: KClass<*>): Any? {
-        if (!cls.isValue) return null
+        if (!cls.isInlineClass) return null
         val constructor = cls.primaryConstructor ?: return null
         val type = constructor.parameters.singleOrNull()?.type ?: return null
         val value =

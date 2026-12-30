@@ -1,6 +1,7 @@
 package io.mockk.impl.recording
 
 import io.mockk.core.ValueClassSupport.boxedClass
+import io.mockk.core.ValueClassSupport.isInlineClass
 import io.mockk.impl.instantiation.AbstractInstantiator
 import io.mockk.impl.instantiation.AnyValueGenerator
 import java.util.Random
@@ -21,7 +22,7 @@ class JvmSignatureValueGenerator(
         anyValueGeneratorProvider: () -> AnyValueGenerator,
         instantiator: AbstractInstantiator,
     ): T {
-        if (cls.isValue) {
+        if (cls.isInlineClass) {
             return instantiator.instantiateViaInstanceFactoryRegistry(cls) {
                 val valueClass = cls.boxedClass
                 val valueSignature = signatureValue(valueClass, anyValueGeneratorProvider, instantiator)
@@ -48,7 +49,7 @@ class JvmSignatureValueGenerator(
         // A nested value class may be stored boxed (for example, a nullable Int-backed
         // value class). Otherwise its unbox method yields the exact JVM representation.
         val argument =
-            if (valueClass.isValue && boxMethod.parameterTypes[0] != valueClass.java) {
+            if (valueClass.isInlineClass && boxMethod.parameterTypes[0] != valueClass.java) {
                 valueClass.java
                     .getDeclaredMethod("unbox-impl")
                     .apply { isAccessible = true }
@@ -81,7 +82,7 @@ class JvmSignatureValueGenerator(
             else ->
                 if (cls.isSealed) {
                     cls.sealedSubclasses.firstNotNullOfOrNull {
-                        if (it.isValue) {
+                        if (it.isInlineClass) {
                             sealedValueClassSignature(it, anyValueGeneratorProvider, instantiator)
                         } else {
                             instantiate(it, anyValueGeneratorProvider, instantiator)
